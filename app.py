@@ -11,30 +11,30 @@ from pathlib import Path
 
 # ── Design tokens (Typora-inspired dark theme) ──────────
 THEME = {
-    "bg":             "#1e1e2e",
-    "surface":        "#252536",
-    "card":           "#2a2a3c",
-    "input":          "#1a1a2e",
-    "border":         "#3a3a50",
-    "text":           "#cdd6f4",
-    "secondary":      "#a6adc8",
-    "muted":          "#585b70",
-    "accent":         "#89b4fa",
-    "accent2":        "#74c7ec",
-    "green":          "#a6e3a1",
-    "orange":         "#fab387",
-    "red":            "#f38ba8",
-    "purple":         "#cba6f7",
-    "yellow":         "#f9e2af",
-    "heading":        "#cdd6f4",
-    "code_bg":        "#181825",
-    "inline_code":    "#313244",
-    "blockquote_bg":  "#252536",
-    "blockquote_bdr": "#89b4fa",
-    "table_bdr":      "#45475a",
-    "table_stripe":   "#252536",
-    "link":           "#89b4fa",
-    "scrollbar":      "#45475a",
+    "bg":             "#f8f6f3",
+    "surface":        "#f0edeb",
+    "card":           "#eae7e4",
+    "input":          "#faf9f7",
+    "border":         "#dcd8d3",
+    "text":           "#2d2d38",
+    "secondary":      "#6b6b78",
+    "muted":          "#9b9aa5",
+    "accent":         "#7b8db8",
+    "accent2":        "#9aacd0",
+    "green":          "#5d9a7a",
+    "orange":         "#c8926a",
+    "red":            "#c4717b",
+    "purple":         "#9c84b8",
+    "yellow":         "#c4a86a",
+    "heading":        "#1f1f2a",
+    "code_bg":        "#eeecf0",
+    "inline_code":    "#e8e5ec",
+    "blockquote_bg":  "#f0edeb",
+    "blockquote_bdr": "#7b8db8",
+    "table_bdr":      "#dcd8d3",
+    "table_stripe":   "#f0edeb",
+    "link":           "#5c6ea4",
+    "scrollbar":      "#c5c1bc",
 }
 
 CSS = f"""
@@ -108,11 +108,37 @@ html, body {{
 }}
 
 #sidebar-header {{
-    padding: 20px 18px 14px;
+    padding: 14px 14px 0;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
+}}
+
+#sidebar-tabs {{
+    display: flex;
+    gap: 4px;
+}}
+
+.sidebar-tab {{
+    padding: 8px 16px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-weight: 500;
+}}
+
+.sidebar-tab:hover {{
+    color: var(--secondary);
+}}
+
+.sidebar-tab.active {{
+    color: var(--accent);
+    border-bottom-color: var(--accent);
 }}
 
 #sidebar-header h2 {{
@@ -156,6 +182,11 @@ html, body {{
     font-weight: 500;
 }}
 
+.file-item:focus-visible {{
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}}
+
 .file-item .icon {{
     font-size: 14px;
     opacity: 0.7;
@@ -182,8 +213,8 @@ html, body {{
 }}
 
 #toolbar .btn {{
-    width: 34px;
-    height: 34px;
+    width: 38px;
+    height: 38px;
     border-radius: 6px;
     border: none;
     background: transparent;
@@ -196,6 +227,10 @@ html, body {{
     transition: all 0.15s ease;
 }}
 
+#toolbar .btn:active {{
+    transform: scale(0.94);
+}}
+
 #toolbar .btn:hover {{
     background: var(--card);
     color: var(--text);
@@ -204,6 +239,11 @@ html, body {{
 #toolbar .btn.active {{
     background: var(--card);
     color: var(--accent);
+}}
+
+#toolbar .btn:focus-visible {{
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
 }}
 
 #toolbar .spacer {{
@@ -261,11 +301,20 @@ html, body {{
     background: var(--card);
 }}
 
+.tab:active {{
+    background: var(--card);
+}}
+
 .tab.active {{
     color: var(--text);
     background: var(--surface);
     border-bottom-color: var(--accent);
     font-weight: 500;
+}}
+
+.tab:focus-visible {{
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
 }}
 
 .tab .tab-name {{
@@ -274,13 +323,13 @@ html, body {{
 }}
 
 .tab .tab-close {{
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     border-radius: 4px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1;
     color: var(--muted);
     flex-shrink: 0;
@@ -353,6 +402,30 @@ html, body {{
 #empty-state .empty-hint {{
     font-size: 13px;
     color: var(--muted);
+}}
+
+#empty-state .empty-btn {{
+    margin-top: 16px;
+    padding: 10px 28px;
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}}
+
+#empty-state .empty-btn:hover {{
+    background: var(--accent2);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(123, 141, 184, 0.25);
+}}
+
+#empty-state .empty-btn:focus-visible {{
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }}
 
 /* ── Markdown Typography ────────────────────── */
@@ -431,7 +504,7 @@ html, body {{
     background: var(--inline-code);
     padding: 2px 6px;
     border-radius: 4px;
-    color: var(--pink, #f5c2e7);
+    color: #b4446a;
 }}
 
 .content-inner pre {{
@@ -451,6 +524,27 @@ html, body {{
     color: var(--text);
     border-radius: 0;
 }}
+
+/* ── 代码高亮（亮色主题）─────────────────────── */
+.hljs-keyword    {{ color: #8250df; }}
+.hljs-string     {{ color: #0a7a3c; }}
+.hljs-number     {{ color: #0550ae; }}
+.hljs-comment    {{ color: #6a737d; font-style: italic; }}
+.hljs-function   {{ color: #8250df; }}
+.hljs-title      {{ color: #8250df; }}
+.hljs-params     {{ color: var(--text); }}
+.hljs-built_in   {{ color: #0550ae; }}
+.hljs-type       {{ color: #0550ae; }}
+.hljs-literal    {{ color: #0550ae; }}
+.hljs-meta       {{ color: #6a737d; }}
+.hljs-attr       {{ color: #0550ae; }}
+.hljs-variable   {{ color: #953800; }}
+.hljs-selector-class {{ color: #0550ae; }}
+.hljs-selector-tag   {{ color: #116329; }}
+.hljs-name       {{ color: #116329; }}
+.hljs-attribute  {{ color: #0550ae; }}
+.hljs-addition   {{ color: #0a7a3c; }}
+.hljs-deletion   {{ color: #c4717b; }}
 
 .content-inner blockquote {{
     margin: 1em 0;
@@ -548,11 +642,17 @@ html, body {{
     background: var(--muted);
 }}
 
+/* ── Selection ──────────────────────────────── */
+::selection {{
+    background: rgba(123, 141, 184, 0.25);
+    color: var(--text);
+}}
+
 /* ── Drop Zone ──────────────────────────────── */
 .drop-overlay {{
     position: fixed;
     inset: 0;
-    background: rgba(137, 180, 250, 0.08);
+    background: rgba(123, 141, 184, 0.06);
     border: 3px dashed var(--accent);
     display: flex;
     align-items: center;
@@ -574,27 +674,130 @@ html, body {{
     color: var(--accent);
 }}
 
+/* ── TOC Panel ──────────────────────────────── */
+#toc-panel {{
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+}}
+
+.toc-item {{
+    display: block;
+    width: 100%;
+    padding: 6px 18px;
+    font-size: 13px;
+    color: var(--secondary);
+    cursor: pointer;
+    background: none;
+    border: none;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: all 0.12s ease;
+    border-left: 3px solid transparent;
+}}
+
+.toc-item:hover {{
+    color: var(--text);
+    background: var(--card);
+}}
+
+.toc-item.active {{
+    color: var(--accent);
+    border-left-color: var(--accent);
+}}
+
+.toc-h1 {{ padding-left: 18px; font-weight: 600; }}
+.toc-h2 {{ padding-left: 32px; }}
+.toc-h3 {{ padding-left: 46px; font-size: 12px; }}
+
+/* ── Dropdown Menu ──────────────────────────── */
+.toolbar-dropdown {{
+    position: relative;
+}}
+
+.dropdown-menu {{
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    min-width: 160px;
+    z-index: 60;
+    display: none;
+    overflow: hidden;
+}}
+
+.dropdown-menu.visible {{
+    display: block;
+}}
+
+.dropdown-item {{
+    padding: 10px 16px;
+    font-size: 13px;
+    color: var(--secondary);
+    cursor: pointer;
+    transition: background 0.1s ease;
+}}
+
+.dropdown-item:hover {{
+    background: var(--card);
+    color: var(--text);
+}}
+
+.dropdown-item + .dropdown-item {{
+    border-top: 1px solid var(--border);
+}}
+
+/* ── Status Bar ─────────────────────────────── */
+#status-bar {{
+    height: 26px;
+    min-height: 26px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    font-size: 11px;
+    color: var(--muted);
+    gap: 12px;
+}}
+
+.status-spacer {{
+    flex: 1;
+}}
+
+#status-stats {{
+    color: var(--muted);
+}}
+
 /* ── Toast ──────────────────────────────────── */
 .toast {{
     position: fixed;
     bottom: 24px;
     left: 50%;
-    transform: translateX(-50%);
+    transform: translateX(-50%) translateY(12px);
     background: var(--surface);
     color: var(--text);
     padding: 10px 22px;
     border-radius: 8px;
     font-size: 13px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
     z-index: 200;
     opacity: 0;
-    transition: opacity 0.3s ease;
     pointer-events: none;
+    transition: opacity 0.25s ease-out, transform 0.25s ease-out;
 }}
 
 .toast.visible {{
     opacity: 1;
+    transform: translateX(-50%) translateY(0);
 }}
+
 """
 
 JS = r"""
@@ -609,7 +812,116 @@ document.addEventListener('DOMContentLoaded', () => {
     setupDragDrop();
     setupKeyboard();
     setupTabBarClick();
+    setupSidebarTabs();
+    setupDropdown();
 });
+
+// ── Sidebar Tabs (文件 / 大纲) ────────────────
+function setupSidebarTabs() {
+    const fileList = document.getElementById('file-list');
+    const tocPanel = document.getElementById('toc-panel');
+    document.querySelectorAll('.sidebar-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            if (tab.dataset.panel === 'files') {
+                fileList.style.display = '';
+                tocPanel.style.display = 'none';
+            } else {
+                fileList.style.display = 'none';
+                tocPanel.style.display = '';
+                buildTOC();
+            }
+        });
+    });
+}
+
+// ── TOC 生成 ─────────────────────────────────
+function buildTOC() {
+    const tocList = document.getElementById('toc-list');
+    tocList.innerHTML = '';
+    if (!activeTabId) return;
+
+    const panel = document.getElementById('panel-' + activeTabId);
+    if (!panel) return;
+
+    const headings = panel.querySelectorAll('h1, h2, h3');
+    if (headings.length === 0) {
+        tocList.innerHTML = '<div style="padding:16px;color:var(--muted);font-size:13px;">无标题</div>';
+        return;
+    }
+
+    headings.forEach((h, i) => {
+        // 确保标题有 id
+        if (!h.id) h.id = 'heading-' + i;
+        const item = document.createElement('button');
+        item.className = 'toc-item toc-' + h.tagName.toLowerCase();
+        item.textContent = h.textContent;
+        item.addEventListener('click', () => {
+            h.scrollIntoView({behavior: 'smooth', block: 'start'});
+            // 高亮当前 TOC 项
+            tocList.querySelectorAll('.toc-item').forEach(el => el.classList.remove('active'));
+            item.classList.add('active');
+        });
+        tocList.appendChild(item);
+    });
+}
+
+// ── Dropdown ─────────────────────────────────
+function setupDropdown() {
+    const btn = document.getElementById('btn-more');
+    const menu = document.getElementById('dropdown-menu');
+
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        menu.classList.toggle('visible');
+    });
+
+    document.addEventListener('click', () => {
+        menu.classList.remove('visible');
+    });
+
+    menu.querySelectorAll('.dropdown-item').forEach(item => {
+        item.addEventListener('click', () => {
+            menu.classList.remove('visible');
+            const action = item.dataset.action;
+            if (action === 'shortcuts') {
+                const lines = [
+                    'Ctrl+O    打开文件',
+                    'Ctrl+W    关闭标签页',
+                    'Ctrl+Tab  切换标签页',
+                    'Ctrl+1~9  跳转标签页',
+                    'Ctrl+R    刷新当前文件',
+                ];
+                toast(lines.join('  |  '));
+            } else if (action === 'about') {
+                toast('MarkdownViewer — Typora 风格 Markdown 阅读器');
+            }
+        });
+    });
+}
+
+// ── 状态栏更新 ───────────────────────────────
+function updateStatusBar() {
+    const pathEl = document.getElementById('status-path');
+    const statsEl = document.getElementById('status-stats');
+    if (!activeTabId) {
+        pathEl.textContent = '';
+        statsEl.textContent = '';
+        return;
+    }
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (!tab) return;
+
+    // 路径
+    pathEl.textContent = tab.path || tab.filename || '';
+
+    // 统计
+    const lines = tab.content ? tab.content.split('\n').length : 0;
+    const chars = tab.content ? tab.content.length : 0;
+    const words = tab.content ? tab.content.replace(/[\r\n]/g, ' ').split(/\s+/).filter(Boolean).length : 0;
+    statsEl.textContent = lines + ' 行  ' + words + ' 词  ' + chars + ' 字';
+}
 
 // ── Tab Management ────────────────────────────
 function createTab(filename, path, content) {
@@ -661,6 +973,14 @@ function switchTab(id) {
     const tab = tabs.find(t => t.id === id);
     if (tab) {
         document.getElementById('file-name').textContent = tab.filename || '';
+    }
+
+    updateStatusBar();
+
+    // 如果大纲面板可见，重建 TOC
+    const tocPanel = document.getElementById('toc-panel');
+    if (tocPanel.style.display !== 'none') {
+        buildTOC();
     }
 }
 
@@ -754,6 +1074,8 @@ function updateUI() {
         empty.style.display = 'flex';
         panels.style.display = 'none';
         fileName.textContent = '';
+        document.getElementById('status-path').textContent = '';
+        document.getElementById('status-stats').textContent = '';
     } else {
         empty.style.display = 'none';
         panels.style.display = 'flex';  // flex 布局，让 tab-panel 填充剩余空间
@@ -805,6 +1127,11 @@ function reloadActiveTab() {
 
 // ── Buttons ───────────────────────────────────
 function setupButtons() {
+    // 空状态"打开文件"按钮 → 触发相同打开逻辑
+    document.getElementById('empty-open-btn').addEventListener('click', () => {
+        document.getElementById('btn-open').click();
+    });
+
     document.getElementById('btn-open').addEventListener('click', async () => {
         try {
             const paths = await window.pywebview.api.open_files();
@@ -819,10 +1146,6 @@ function setupButtons() {
                 }
             }
         } catch(e) { toast('打开文件失败: ' + e); }
-    });
-
-    document.getElementById('toggle-sidebar').addEventListener('click', () => {
-        document.getElementById('sidebar').classList.toggle('collapsed');
     });
 
     document.getElementById('btn-files').addEventListener('click', async () => {
@@ -844,9 +1167,9 @@ function setupKeyboard() {
             e.preventDefault();
             document.getElementById('btn-open').click();
         }
-        if (e.ctrlKey && e.key === 'b') {
+        if (e.ctrlKey && e.key === 'r') {
             e.preventDefault();
-            document.getElementById('toggle-sidebar').click();
+            reloadActiveTab();
         }
         if (e.ctrlKey && e.key === 'w') {
             e.preventDefault();
@@ -996,7 +1319,6 @@ def _build_html() -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MarkdownViewer</title>
 <script>{marked_js}</script>
-<style>{highlight_css}</style>
 <script>{highlight_js}</script>
 <style>{CSS}</style>
 </head>
@@ -1005,21 +1327,33 @@ def _build_html() -> str:
     <!-- Sidebar -->
     <aside id="sidebar">
         <div id="sidebar-header">
-            <h2>文件列表</h2>
-            <button class="btn" id="btn-files" title="打开文件夹" style="font-size:14px;">📂</button>
+            <div id="sidebar-tabs">
+                <button class="sidebar-tab active" data-panel="files">文件</button>
+                <button class="sidebar-tab" data-panel="toc">大纲</button>
+            </div>
+            <button class="btn" id="btn-files" title="打开文件夹" aria-label="打开文件夹" style="font-size:14px;">📂</button>
         </div>
         <div id="file-list"></div>
+        <div id="toc-panel" style="display:none;">
+            <div id="toc-list"></div>
+        </div>
     </aside>
 
     <!-- Main -->
     <main id="main">
         <!-- Toolbar -->
         <header id="toolbar">
-            <button class="btn" id="toggle-sidebar" title="侧边栏 (Ctrl+B)">☰</button>
-            <button class="btn" id="btn-open" title="打开文件 (Ctrl+O)">📂</button>
-            <button class="btn" id="btn-refresh" title="刷新">🔄</button>
+            <button class="btn" id="btn-open" title="打开文件 (Ctrl+O)" aria-label="打开文件">📂</button>
+            <button class="btn" id="btn-refresh" title="刷新" aria-label="刷新当前文件">🔄</button>
             <span class="spacer"></span>
             <span class="file-name" id="file-name"></span>
+            <div class="toolbar-dropdown">
+                <button class="btn" id="btn-more" title="更多" aria-label="更多">⋯</button>
+                <div class="dropdown-menu" id="dropdown-menu">
+                    <div class="dropdown-item" data-action="shortcuts">快捷键帮助</div>
+                    <div class="dropdown-item" data-action="about">关于 MarkdownViewer</div>
+                </div>
+            </div>
         </header>
 
         <!-- Tab Bar -->
@@ -1030,10 +1364,18 @@ def _build_html() -> str:
             <div class="empty-icon">📝</div>
             <div class="empty-title">MarkdownViewer</div>
             <div class="empty-hint">拖入 .md 文件 或 Ctrl+O 打开</div>
+            <button class="empty-btn" id="empty-open-btn">打开文件</button>
         </div>
 
         <!-- Tab Panels Container -->
         <div id="panels-container"></div>
+
+        <!-- 状态栏 -->
+        <footer id="status-bar">
+            <span id="status-path"></span>
+            <span class="status-spacer"></span>
+            <span id="status-stats"></span>
+        </footer>
     </main>
 </div>
 
