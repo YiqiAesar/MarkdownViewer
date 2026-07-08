@@ -900,6 +900,80 @@ html, body {{
     border-top: 1px solid var(--border);
 }}
 
+/* ── Search Bar ─────────────────────────────── */
+#search-bar {{
+    height: 40px;
+    min-height: 40px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: none;
+    align-items: center;
+    padding: 0 12px;
+    gap: 8px;
+}}
+
+#search-bar.visible {{
+    display: flex;
+}}
+
+#search-input {{
+    flex: 0 1 240px;
+    height: 28px;
+    padding: 0 10px;
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: var(--font-sans);
+    outline: none;
+}}
+
+#search-input:focus {{
+    border-color: var(--accent);
+}}
+
+#search-count {{
+    font-size: 12px;
+    color: var(--muted);
+    min-width: 40px;
+    text-align: center;
+}}
+
+.search-btn {{
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--secondary);
+    cursor: pointer;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.12s ease;
+}}
+
+.search-btn:hover {{
+    background: var(--card);
+    color: var(--text);
+}}
+
+/* 搜索高亮标记 */
+.search-highlight {{
+    background: #f5d76e;
+    color: #1a1a1a;
+    border-radius: 2px;
+    padding: 0 1px;
+}}
+
+.search-highlight.current {{
+    background: #e8a030;
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}}
+
 /* ── Status Bar ─────────────────────────────── */
 #status-bar {{
     height: 26px;
@@ -962,6 +1036,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupSidebarTabs();
     setupDropdown();
     setupProgressBar();
+    setupSearch();
 });
 
 // ── Sidebar Tabs (文件 / 大纲) ────────────────
@@ -1067,6 +1142,7 @@ function setupDropdown() {
             if (action === 'shortcuts') {
                 const lines = [
                     'Ctrl+O    打开文件',
+                    'Ctrl+F    页内搜索',
                     'Ctrl+E    编辑当前文件',
                     'Ctrl+S    保存（编辑模式）',
                     'Ctrl+W    关闭标签页',
@@ -1149,6 +1225,9 @@ function closeTab(id, e) {
 }
 
 function switchTab(id) {
+    // 切换标签时关闭搜索
+    closeSearch();
+
     // 离开编辑中的标签页时退出编辑模式
     if (activeTabId && activeTabId !== id) {
         const oldTab = tabs.find(t => t.id === activeTabId);
@@ -1398,6 +1477,10 @@ function setupKeyboard() {
             contentScale = 1;
             applyContentScale();
         }
+        if (e.ctrlKey && e.key === 'f') {
+            e.preventDefault();
+            openSearch();
+        }
         if (e.ctrlKey && e.key === 'o') {
             e.preventDefault();
             document.getElementById('btn-open').click();
@@ -1531,6 +1614,170 @@ function toast(msg) {
     el.textContent = msg;
     el.classList.add('visible');
     setTimeout(() => el.classList.remove('visible'), 2500);
+}
+
+// ── 页内搜索 ────────────────────────────────
+let searchResults = [];
+let searchIndex = -1;
+
+function setupSearch() {
+    const input = document.getElementById('search-input');
+    const bar = document.getElementById('search-bar');
+
+    input.addEventListener('input', () => {
+        const query = input.value.trim();
+        if (query.length > 0) {
+            doSearch(query);
+        } else {
+            clearHighlights();
+            document.getElementById('search-count').textContent = '';
+        }
+    });
+
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            navigateMatch(e.shiftKey ? -1 : 1);
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            closeSearch();
+        }
+    });
+
+    document.getElementById('search-prev').addEventListener('click', () => navigateMatch(-1));
+    document.getElementById('search-next').addEventListener('click', () => navigateMatch(1));
+    document.getElementById('search-close').addEventListener('click', () => closeSearch());
+}
+
+function openSearch() {
+    const bar = document.getElementById('search-bar');
+    bar.classList.add('visible');
+    const input = document.getElementById('search-input');
+    input.value = '';
+    input.focus();
+    searchResults = [];
+    searchIndex = -1;
+    document.getElementById('search-count').textContent = '';
+    clearHighlights();
+}
+
+function closeSearch() {
+    document.getElementById('search-bar').classList.remove('visible');
+    clearHighlights();
+    searchResults = [];
+    searchIndex = -1;
+}
+
+function doSearch(query) {
+    clearHighlights();
+    searchResults = [];
+    searchIndex = -1;
+
+    if (!activeTabId) return;
+    const panel = document.getElementById('panel-' + activeTabId);
+    if (!panel) return;
+
+    const contentInner = panel.querySelector('.content-inner');
+    if (!contentInner) return;
+
+    const lowerQuery = query.toLowerCase();
+
+    // 遍历所有文本节点，找出匹配位置
+    const walker = document.createTreeWalker(
+        contentInner,
+        NodeFilter.SHOW_TEXT,
+        {
+            acceptNode: (node) => {
+                // 跳过搜索高亮元素、脚本、样式内的文本
+                if (node.parentElement.closest('.search-highlight, script, style, .code-copy, .code-lang')) {
+                    return NodeFilter.FILTER_REJECT;
+                }
+                return node.textContent.toLowerCase().includes(lowerQuery)
+                    ? NodeFilter.FILTER_ACCEPT
+                    : NodeFilter.FILTER_SKIP;
+            }
+        }
+    );
+
+    // 收集所有需要处理的文本节点
+    const textNodes = [];
+    while (walker.nextNode()) {
+        textNodes.push(walker.currentNode);
+    }
+
+    // 在每个文本节点中用 <mark> 包裹匹配文本
+    textNodes.forEach(node => {
+        const text = node.textContent;
+        const parent = node.parentElement;
+        const fragment = document.createDocumentFragment();
+        let lastIdx = 0;
+
+        // 不区分大小写查找所有匹配
+        const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+        let match;
+        while ((match = regex.exec(text)) !== null) {
+            // 匹配前的文本
+            if (match.index > lastIdx) {
+                fragment.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
+            }
+            // 高亮的匹配文本
+            const mark = document.createElement('mark');
+            mark.className = 'search-highlight';
+            mark.textContent = match[0];
+            fragment.appendChild(mark);
+            searchResults.push(mark);
+            lastIdx = match.index + match[0].length;
+        }
+        // 剩余文本
+        if (lastIdx < text.length) {
+            fragment.appendChild(document.createTextNode(text.slice(lastIdx)));
+        }
+
+        parent.replaceChild(fragment, node);
+    });
+
+    document.getElementById('search-count').textContent = searchResults.length > 0 ? '0/' + searchResults.length : '无结果';
+
+    if (searchResults.length > 0) {
+        navigateMatch(1);
+    }
+}
+
+function navigateMatch(direction) {
+    if (searchResults.length === 0) return;
+
+    // 移除当前高亮
+    if (searchIndex >= 0 && searchIndex < searchResults.length) {
+        searchResults[searchIndex].classList.remove('current');
+    }
+
+    // 计算新位置
+    if (direction > 0) {
+        searchIndex = (searchIndex + 1) % searchResults.length;
+    } else {
+        searchIndex = (searchIndex - 1 + searchResults.length) % searchResults.length;
+    }
+
+    // 应用新高亮并滚动到视图
+    const mark = searchResults[searchIndex];
+    mark.classList.add('current');
+    mark.scrollIntoView({behavior: 'smooth', block: 'center'});
+
+    document.getElementById('search-count').textContent =
+        (searchIndex + 1) + '/' + searchResults.length;
+}
+
+function clearHighlights() {
+    document.querySelectorAll('.search-highlight').forEach(mark => {
+        const parent = mark.parentElement;
+        if (parent) {
+            parent.replaceChild(document.createTextNode(mark.textContent), mark);
+            parent.normalize(); // 合并相邻文本节点
+        }
+    });
+    searchResults = [];
+    searchIndex = -1;
 }
 
 // ── 阅读进度条 ──────────────────────────────
@@ -1811,6 +2058,15 @@ def _build_html() -> str:
 
         <!-- Progress Bar -->
         <div id="progress-bar"><div id="progress-fill"></div></div>
+
+        <!-- 搜索栏 -->
+        <div id="search-bar">
+            <input type="text" id="search-input" placeholder="搜索..." />
+            <span id="search-count"></span>
+            <button class="search-btn" id="search-prev" title="上一个">&#9650;</button>
+            <button class="search-btn" id="search-next" title="下一个">&#9660;</button>
+            <button class="search-btn" id="search-close" title="关闭">&#10005;</button>
+        </div>
 
         <!-- Empty State -->
         <div id="empty-state">
