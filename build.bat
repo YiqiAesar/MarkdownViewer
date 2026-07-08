@@ -59,7 +59,7 @@ echo.
 echo [3/4] Building EXE with PyInstaller...
 set ADD_BOOTSTRAP=
 if exist "%BOOTSTRAP%" set ADD_BOOTSTRAP=--add-data "%BOOTSTRAP%;."
-%PYTHON% -m PyInstaller --onefile --windowed --name MarkdownViewer --add-data "marked.min.js;." --add-data "highlight.min.js;." --add-data "tokyo-night-dark.min.css;." --add-data "katex.min.js;." --add-data "katex.min.css;." --add-data "mermaid.min.js;." %ADD_BOOTSTRAP% --hidden-import webview --hidden-import markdown --clean --noconfirm app.py
+%PYTHON% -m PyInstaller --onefile --windowed --icon=icon.ico --name MarkdownViewer --add-data "marked.min.js;." --add-data "highlight.min.js;." --add-data "tokyo-night-dark.min.css;." --add-data "katex.min.js;." --add-data "katex.min.css;." --add-data "mermaid.min.js;." %ADD_BOOTSTRAP% --hidden-import webview --hidden-import markdown --clean --noconfirm app.py
 
 if %errorlevel% neq 0 (
     echo ERROR: Build failed

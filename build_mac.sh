@@ -26,6 +26,7 @@ echo ""
 echo "[2/3] Building macOS App Bundle with PyInstaller..."
 $PYTHON -m PyInstaller \
     --onefile --windowed \
+    --icon=icon.ico \
     --name MarkdownViewer \
     --add-data "marked.min.js:." \
     --add-data "highlight.min.js:." \
