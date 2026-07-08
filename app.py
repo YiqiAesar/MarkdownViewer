@@ -2491,7 +2491,8 @@ class MarkdownAPI:
 
         root = tk.Tk()
         root.withdraw()
-        root.attributes('-topmost', True)
+        if sys.platform == 'win32':
+            root.attributes('-topmost', True)
 
         paths = filedialog.askopenfilenames(
             title="打开 Markdown 文件",
@@ -2511,7 +2512,8 @@ class MarkdownAPI:
 
         root = tk.Tk()
         root.withdraw()
-        root.attributes('-topmost', True)
+        if sys.platform == 'win32':
+            root.attributes('-topmost', True)
 
         folder = filedialog.askdirectory(title="选择包含 Markdown 文件的文件夹")
         root.destroy()
@@ -2560,7 +2562,8 @@ class MarkdownAPI:
 
         root = tk.Tk()
         root.withdraw()
-        root.attributes('-topmost', True)
+        if sys.platform == 'win32':
+            root.attributes('-topmost', True)
 
         path = filedialog.asksaveasfilename(
             title="导出文件",
