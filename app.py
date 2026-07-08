@@ -789,6 +789,24 @@ html, body {{
     background: var(--muted);
 }}
 
+/* ── KaTeX & Mermaid ────────────────────────── */
+.math-block {{
+    text-align: center;
+    margin: 1.2em 0;
+    overflow-x: auto;
+}}
+
+.mermaid-container {{
+    text-align: center;
+    margin: 1.2em 0;
+    overflow-x: auto;
+}}
+
+.mermaid-container svg {{
+    max-width: 100%;
+    border-radius: 8px;
+}}
+
 /* ── Selection ──────────────────────────────── */
 ::selection {{
     background: rgba(123, 141, 184, 0.25);
@@ -1035,6 +1053,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupTabBarClick();
     setupSidebarTabs();
     setupDropdown();
+    setupExport();
     setupProgressBar();
     setupSearch();
 });
@@ -1121,6 +1140,62 @@ function updateTocHighlight(panel) {
     });
 }
 
+// ── 导出 ─────────────────────────────────────
+function setupExport() {
+    document.getElementById('btn-export').addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.getElementById('export-menu').classList.toggle('visible');
+    });
+
+    document.getElementById('export-menu').querySelectorAll('.dropdown-item').forEach(item => {
+        item.addEventListener('click', async () => {
+            document.getElementById('export-menu').classList.remove('visible');
+            const fmt = item.dataset.fmt;
+            if (!activeTabId) { toast('没有打开的文件'); return; }
+            const tab = tabs.find(t => t.id === activeTabId);
+            if (!tab) return;
+
+            if (fmt === 'html') await exportHTML(tab);
+            else if (fmt === 'pdf') exportPDF(tab);
+        });
+    });
+}
+
+async function buildFullHTML(tab) {
+    const panel = document.getElementById('panel-' + activeTabId);
+    const contentInner = panel ? panel.querySelector('.content-inner') : null;
+    const bodyHTML = contentInner ? contentInner.innerHTML : marked.parse(tab.content || '');
+
+    return '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n'
+        + '<title>' + (tab.filename || '文档') + '</title>\n'
+        + '<style>\n'
+        + 'body{max-width:760px;margin:48px auto;padding:0 40px 80px;'
+        + 'font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;'
+        + 'font-size:16px;line-height:1.75;color:#2d2d38;background:#fff}\n'
+        + 'pre{background:#f5f5f5;border-radius:8px;padding:16px 20px;overflow-x:auto}\n'
+        + 'code{font-family:"Cascadia Code",Consolas,monospace;font-size:0.88em}\n'
+        + 'img{max-width:100%}\n'
+        + 'table{border-collapse:collapse;width:100%}\n'
+        + 'td,th{border:1px solid #ddd;padding:8px 12px}\n'
+        + 'blockquote{border-left:4px solid #7b8db8;padding:10px 20px;background:#f0edeb;margin:1em 0}\n'
+        + 'a{color:#5c6ea4}\n'
+        + '</style>\n</head>\n<body>\n<div class="content-inner">\n'
+        + bodyHTML + '\n</div>\n</body>\n</html>';
+}
+
+async function exportHTML(tab) {
+    const html = await buildFullHTML(tab);
+    const name = (tab.filename || '文档').replace(/\.[^.]+$/, '') + '.html';
+    const result = await pywebview.api.save_file_dialog(name, html);
+    if (result && result.success) toast('HTML 已导出');
+    else if (result) toast('已取消');
+}
+
+function exportPDF(tab) {
+    toast('正在打开打印对话框，请在打印机中选择"另存为 PDF"');
+    setTimeout(() => window.print(), 500);
+}
+
 // ── Dropdown ─────────────────────────────────
 function setupDropdown() {
     const btn = document.getElementById('btn-more');
@@ -1133,6 +1208,7 @@ function setupDropdown() {
 
     document.addEventListener('click', () => {
         menu.classList.remove('visible');
+        document.getElementById('export-menu').classList.remove('visible');
     });
 
     menu.querySelectorAll('.dropdown-item').forEach(item => {
@@ -1148,7 +1224,6 @@ function setupDropdown() {
                     'Ctrl+W    关闭标签页',
                     'Ctrl+Tab  切换标签页',
                     'Ctrl+1~9  跳转标签页',
-                    'Ctrl+R    刷新当前文件',
                 ];
                 toast(lines.join('  |  '));
             } else if (action === 'about') {
@@ -1335,6 +1410,12 @@ function applyRenderedHtml(id, html) {
         a.setAttribute('target', '_blank');
         a.setAttribute('rel', 'noopener');
     });
+
+    // KaTeX 数学公式渲染
+    renderMath(panel);
+
+    // Mermaid 图表渲染
+    renderMermaid(panel);
 }
 
 function setupTabBarClick() {
@@ -1435,10 +1516,6 @@ function setupButtons() {
         } catch(e) { toast('打开文件夹失败: ' + e); }
     });
 
-    document.getElementById('btn-refresh').addEventListener('click', () => {
-        reloadActiveTab();
-    });
-
     // 编辑 / 保存按钮
     document.getElementById('btn-edit').addEventListener('click', () => {
         enterEditMode();
@@ -1493,10 +1570,6 @@ function setupKeyboard() {
             e.preventDefault();
             const tab = tabs.find(t => t.id === activeTabId);
             if (tab && tab.isEditing) saveCurrentFile();
-        }
-        if (e.ctrlKey && e.key === 'r') {
-            e.preventDefault();
-            reloadActiveTab();
         }
         if (e.key === 'Escape') {
             const tab = tabs.find(t => t.id === activeTabId);
@@ -1979,6 +2052,63 @@ function enhanceCodeBlock(block) {
     pre.appendChild(btn);
 }
 
+// ── KaTeX 数学公式 ──────────────────────────
+function renderMath(panel) {
+    // 块级公式 $$...$$ → 替换为 KaTeX
+    const container = panel.querySelector('.content-inner');
+    if (!container) return;
+
+    let html = container.innerHTML;
+
+    // 处理 $$...$$ 块级公式（不在 code/pre 内）
+    html = html.replace(/<p>\s*\$\$([\s\S]*?)\$\$\s*<\/p>/g, (match, formula) => {
+        try {
+            return '<div class="math-block">' + katex.renderToString(formula.trim(), {displayMode: true, throwOnError: false}) + '</div>';
+        } catch(e) { return match; }
+    });
+
+    // 处理行内 $...$（不在 code/pre 内，且不是 $$）
+    html = html.replace(/(?<!<[^>]*)\$(?!\$)([^$]+?)\$(?![\d])/g, (match, formula, offset) => {
+        // 跳过 code/pre 标签内的
+        const before = html.slice(0, offset);
+        if ((before.match(/<code[^>]*>/g) || []).length > (before.match(/<\/code>/g) || []).length) return match;
+        if ((before.match(/<pre[^>]*>/g) || []).length > (before.match(/<\/pre>/g) || []).length) return match;
+        try {
+            return katex.renderToString(formula.trim(), {displayMode: false, throwOnError: false});
+        } catch(e) { return match; }
+    });
+
+    container.innerHTML = html;
+}
+
+// ── Mermaid 图表 ──────────────────────────────
+let mermaidInit = false;
+
+async function renderMermaid(panel) {
+    const mermaidBlocks = panel.querySelectorAll('pre code.language-mermaid');
+    if (mermaidBlocks.length === 0) return;
+
+    if (!mermaidInit) {
+        mermaid.initialize({ startOnLoad: false, theme: document.documentElement.classList.contains('dark') ? 'dark' : 'default' });
+        mermaidInit = true;
+    }
+
+    for (const block of mermaidBlocks) {
+        const pre = block.parentElement;
+        const code = block.textContent;
+        const id = 'mermaid-' + Math.random().toString(36).slice(2, 8);
+        try {
+            const result = await mermaid.render(id, code);
+            const div = document.createElement('div');
+            div.className = 'mermaid-container';
+            div.innerHTML = result.svg;
+            pre.replaceWith(div);
+        } catch(e) {
+            console.error('Mermaid error:', e);
+        }
+    }
+}
+
 // ── Util ──────────────────────────────────────
 function escapeHtml(str) {
     const div = document.createElement('div');
@@ -2005,6 +2135,9 @@ def _build_html() -> str:
     marked_js = read_or_empty("marked.min.js")
     highlight_js = read_or_empty("highlight.min.js")
     highlight_css = read_or_empty("tokyo-night-dark.min.css")
+    katex_js = read_or_empty("katex.min.js")
+    katex_css = read_or_empty("katex.min.css")
+    mermaid_js = read_or_empty("mermaid.min.js")
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -2014,6 +2147,9 @@ def _build_html() -> str:
 <title>MarkdownViewer</title>
 <script>{marked_js}</script>
 <script>{highlight_js}</script>
+<script>{katex_js}</script>
+<script>{mermaid_js}</script>
+<style>{katex_css}</style>
 <style>{CSS}</style>
 </head>
 <body>
@@ -2038,10 +2174,16 @@ def _build_html() -> str:
         <!-- Toolbar -->
         <header id="toolbar">
             <button class="btn" id="btn-open" title="打开文件 (Ctrl+O)" aria-label="打开文件">📂</button>
-            <button class="btn" id="btn-refresh" title="刷新" aria-label="刷新当前文件">🔄</button>
             <button class="btn" id="btn-edit" title="编辑 (Ctrl+E)" aria-label="编辑当前文件">✏️</button>
             <button class="btn" id="btn-save" title="保存 (Ctrl+S)" aria-label="保存文件" style="display:none;">💾</button>
             <button class="btn" id="btn-theme" title="切换亮色/暗色主题" aria-label="切换主题">🌙</button>
+            <div class="toolbar-dropdown">
+                <button class="btn" id="btn-export" title="导出文件" aria-label="导出">📤</button>
+                <div class="dropdown-menu" id="export-menu">
+                    <div class="dropdown-item" data-fmt="html">导出为 HTML</div>
+                    <div class="dropdown-item" data-fmt="pdf">导出为 PDF</div>
+                </div>
+            </div>
             <span class="spacer"></span>
             <span class="file-name" id="file-name"></span>
             <div class="toolbar-dropdown">
@@ -2177,6 +2319,33 @@ class MarkdownAPI:
             p = Path(path)
             p.write_text(content, encoding="utf-8")
             return {"success": True}
+        except Exception:
+            return {"success": False}
+
+    def save_file_dialog(self, default_name, content):
+        """弹出另存为对话框保存文件。"""
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+
+        path = filedialog.asksaveasfilename(
+            title="导出文件",
+            initialfile=default_name,
+            defaultextension="",
+            filetypes=[("所有文件", "*.*")]
+        )
+        root.destroy()
+
+        if not path:
+            return {"success": False, "cancelled": True}
+
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            return {"success": True, "path": path}
         except Exception:
             return {"success": False}
 
