@@ -2597,7 +2597,7 @@ class MarkdownAPI:
 def _check_webview2():
     """检测 WebView2 运行时是否已安装（Windows 专用）。"""
     if sys.platform != "win32":
-        return True  # 非 Windows 平台跳过检测
+        return True
     try:
         import subprocess
         result = subprocess.run(
@@ -2605,14 +2605,42 @@ def _check_webview2():
             capture_output=True, text=True, timeout=10
         )
         if result.returncode != 0:
-            # 尝试另一个注册表路径（64位系统）
             result = subprocess.run(
                 ["reg", "query", r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"],
                 capture_output=True, text=True, timeout=10
             )
         return result.returncode == 0
     except Exception:
-        return False  # 检测失败，让 pywebview 自行处理
+        return False
+
+
+def _find_bootstrap():
+    """查找 WebView2 引导安装程序（兼容 PyInstaller 打包和源码运行）。"""
+    base = _get_base_dir()
+    # PyInstaller 打包后文件在 sys._MEIPASS
+    candidates = [
+        os.path.join(base, "MicrosoftEdgeWebview2Setup.exe"),
+    ]
+    # 也搜索当前目录和 exe 所在目录
+    if getattr(sys, 'frozen', False):
+        candidates.append(os.path.join(os.path.dirname(sys.executable), "MicrosoftEdgeWebview2Setup.exe"))
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def _install_webview2():
+    """尝试运行 WebView2 引导安装程序。"""
+    bootstrap = _find_bootstrap()
+    if not bootstrap:
+        return False
+    try:
+        import subprocess
+        subprocess.Popen([bootstrap, "/silent", "/install"], shell=False)
+        return True
+    except Exception:
+        return False
 
 
 def main():
@@ -2625,16 +2653,28 @@ def main():
         from tkinter import messagebox
         root = tk.Tk()
         root.withdraw()
-        messagebox.showwarning(
-            "缺少组件",
-            "未检测到 Microsoft Edge WebView2 运行时。\n\n"
-            "这是 Windows 上运行此程序的必要组件。\n"
-            "请从微软官网下载安装：\n"
-            "https://developer.microsoft.com/microsoft-edge/webview2/\n\n"
-            "安装后重启本程序即可流畅运行。"
-        )
-        root.destroy()
-        # 不阻止启动，让 pywebview 尝试自动降级
+        has_bootstrap = _find_bootstrap() is not None
+        if has_bootstrap:
+            result = messagebox.askyesno(
+                "缺少组件",
+                "未检测到 Microsoft Edge WebView2 运行时。\n\n"
+                "这是运行此程序的必要组件。\n"
+                "是否立即安装？（静默安装，约需 1 分钟）\n\n"
+                "点击「否」将退出程序。"
+            )
+            if result:
+                _install_webview2()
+                messagebox.showinfo("安装中", "WebView2 正在后台安装，请稍候。\n安装完成后请重新启动本程序。")
+            root.destroy()
+            sys.exit(0)
+        else:
+            messagebox.showwarning(
+                "缺少组件",
+                "未检测到 Microsoft Edge WebView2 运行时。\n\n"
+                "请从微软官网下载安装：\n"
+                "https://developer.microsoft.com/microsoft-edge/webview2/"
+            )
+            root.destroy()
 
     # 构建自包含 HTML（JS/CSS 全部内嵌，离线可用）
     html = _build_html()

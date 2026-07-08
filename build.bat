@@ -40,8 +40,26 @@ echo   [5/5] Cleaning up...
 echo   All dependencies installed.
 echo.
 
-echo [2/3] Building EXE with PyInstaller...
-%PYTHON% -m PyInstaller --onefile --windowed --name MarkdownViewer --add-data "marked.min.js;." --add-data "highlight.min.js;." --add-data "tokyo-night-dark.min.css;." --hidden-import webview --hidden-import markdown --clean --noconfirm app.py
+echo [2/4] Downloading WebView2 bootstrapper...
+set BOOTSTRAP=MicrosoftEdgeWebview2Setup.exe
+if not exist "%BOOTSTRAP%" (
+    echo   Downloading from Microsoft...
+    powershell -Command "Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile '%BOOTSTRAP%'"
+    if %errorlevel% neq 0 (
+        echo   WARNING: Failed to download WebView2 bootstrapper
+        echo   The EXE will still work on systems with WebView2 pre-installed
+    ) else (
+        echo   WebView2 bootstrapper downloaded
+    )
+) else (
+    echo   WebView2 bootstrapper already exists
+)
+echo.
+
+echo [3/4] Building EXE with PyInstaller...
+set ADD_BOOTSTRAP=
+if exist "%BOOTSTRAP%" set ADD_BOOTSTRAP=--add-data "%BOOTSTRAP%;."
+%PYTHON% -m PyInstaller --onefile --windowed --name MarkdownViewer --add-data "marked.min.js;." --add-data "highlight.min.js;." --add-data "tokyo-night-dark.min.css;." --add-data "katex.min.js;." --add-data "katex.min.css;." --add-data "mermaid.min.js;." %ADD_BOOTSTRAP% --hidden-import webview --hidden-import markdown --clean --noconfirm app.py
 
 if %errorlevel% neq 0 (
     echo ERROR: Build failed
@@ -50,7 +68,7 @@ if %errorlevel% neq 0 (
 )
 
 echo.
-echo [3/3] Done.
+echo [4/4] Done.
 
 if exist "dist\MarkdownViewer.exe" (
     echo EXE: %cd%\dist\MarkdownViewer.exe
