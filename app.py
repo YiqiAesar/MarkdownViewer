@@ -168,6 +168,7 @@ html, body {{
     display: flex;
     align-items: center;
     justify-content: space-between;
+    background: var(--surface);
 }}
 
 #sidebar-tabs {{
@@ -208,6 +209,7 @@ html, body {{
     flex: 1;
     overflow-y: auto;
     padding: 8px 0;
+    background: var(--surface);
 }}
 
 .file-item {{
@@ -253,6 +255,7 @@ html, body {{
     display: flex;
     flex-direction: column;
     min-width: 0;
+    background: var(--bg);
 }}
 
 /* ── Toolbar ────────────────────────────────── */
@@ -267,7 +270,7 @@ html, body {{
     gap: 10px;
 }}
 
-#toolbar .btn {{
+.btn {{
     width: 38px;
     height: 38px;
     border-radius: 6px;
@@ -282,21 +285,21 @@ html, body {{
     transition: all 0.15s ease;
 }}
 
-#toolbar .btn:active {{
+.btn:active {{
     transform: scale(0.94);
 }}
 
-#toolbar .btn:hover {{
+.btn:hover {{
     background: var(--card);
     color: var(--text);
 }}
 
-#toolbar .btn.active {{
+.btn.active {{
     background: var(--card);
     color: var(--accent);
 }}
 
-#toolbar .btn:focus-visible {{
+.btn:focus-visible {{
     outline: 2px solid var(--accent);
     outline-offset: -2px;
 }}
@@ -437,6 +440,11 @@ html, body {{
     inset: 0;
     overflow-y: auto;
     scroll-behavior: smooth;
+    background: var(--bg);
+}}
+
+.tab-panel .content-inner {{
+    background: var(--bg);
 }}
 
 .tab-panel.active {{
@@ -537,6 +545,7 @@ html, body {{
     align-items: center;
     justify-content: center;
     color: var(--muted);
+    background: var(--bg);
     gap: 12px;
 }}
 
@@ -748,6 +757,19 @@ html, body {{
 .hljs-addition   {{ color: #0a7a3c; }}
 .hljs-deletion   {{ color: #c4717b; }}
 
+html.dark .hljs-keyword    {{ color: #c4a0ff; }}
+html.dark .hljs-string     {{ color: #a6e3a1; }}
+html.dark .hljs-number     {{ color: #89b4fa; }}
+html.dark .hljs-comment    {{ color: #6c7086; }}
+html.dark .hljs-function   {{ color: #c4a0ff; }}
+html.dark .hljs-title      {{ color: #c4a0ff; }}
+html.dark .hljs-built_in   {{ color: #89b4fa; }}
+html.dark .hljs-type       {{ color: #89b4fa; }}
+html.dark .hljs-literal    {{ color: #fab387; }}
+html.dark .hljs-variable   {{ color: #fab387; }}
+html.dark .hljs-attr       {{ color: #89b4fa; }}
+html.dark .hljs-name       {{ color: #a6e3a1; }}
+
 .content-inner blockquote {{
     margin: 1em 0;
     padding: 14px 20px;
@@ -868,6 +890,23 @@ html, body {{
     color: var(--text);
 }}
 
+html.dark ::selection {{
+    background: rgba(123, 141, 184, 0.35);
+}}
+
+html.dark .search-highlight {{
+    background: #b8960c;
+    color: #1a1a1a;
+}}
+
+html.dark .search-highlight.current {{
+    background: #d4a017;
+}}
+
+html.dark .edit-area:focus {{
+    background: rgba(123, 141, 184, 0.06);
+}}
+
 /* ── Drop Zone ──────────────────────────────── */
 .drop-overlay {{
     position: fixed;
@@ -899,6 +938,7 @@ html, body {{
     flex: 1;
     overflow-y: auto;
     padding: 8px 0;
+    background: var(--surface);
 }}
 
 .toc-item {{
@@ -2276,9 +2316,13 @@ function enhanceCodeBlock(block) {
 
 // ── KaTeX 数学公式 ──────────────────────────
 function renderMath(panel) {
-    // 块级公式 $$...$$ → 替换为 KaTeX
     const container = panel.querySelector('.content-inner');
     if (!container) return;
+
+    // 检测是否有数学公式
+    if (!container.innerHTML.includes('$$') && !/\$[^$]+\$/.test(container.innerHTML)) return;
+
+    if (typeof katex === 'undefined') return;
 
     let html = container.innerHTML;
 
@@ -2309,6 +2353,8 @@ let mermaidInit = false;
 async function renderMermaid(panel) {
     const mermaidBlocks = panel.querySelectorAll('pre code.language-mermaid');
     if (mermaidBlocks.length === 0) return;
+
+    if (typeof mermaid === 'undefined') return;
 
     if (!mermaidInit) {
         mermaid.initialize({ startOnLoad: false, theme: document.documentElement.classList.contains('dark') ? 'dark' : 'default' });
@@ -2367,14 +2413,10 @@ def _build_html() -> str:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MarkdownViewer</title>
-<script>{marked_js}</script>
-<script>{highlight_js}</script>
-<script>{katex_js}</script>
-<script>{mermaid_js}</script>
 <style>{katex_css}</style>
 <style>{CSS}</style>
 </head>
-<body>
+<body style="background:{THEME['bg']};margin:0;">
 <div id="app">
     <!-- Sidebar -->
     <aside id="sidebar">
@@ -2469,6 +2511,10 @@ def _build_html() -> str:
 <!-- Toast -->
 <div class="toast" id="toast"></div>
 
+<script>{marked_js}</script>
+<script>{highlight_js}</script>
+<script>{katex_js}</script>
+<script>{mermaid_js}</script>
 <script>{JS}</script>
 </body>
 </html>
