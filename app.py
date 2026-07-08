@@ -2407,12 +2407,24 @@ def _build_html() -> str:
     katex_css = read_or_empty("katex.min.css")
     mermaid_js = read_or_empty("mermaid.min.js")
 
+    # favicon
+    favicon = ""
+    try:
+        import base64 as _b64
+        icon_path = os.path.join(base, "icon.ico")
+        if os.path.exists(icon_path):
+            with open(icon_path, "rb") as _f:
+                favicon = '<link rel="icon" href="data:image/x-icon;base64,' + _b64.b64encode(_f.read()).decode() + '">'
+    except Exception:
+        pass
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MarkdownViewer</title>
+{favicon}
 <style>{katex_css}</style>
 <style>{CSS}</style>
 </head>
@@ -2663,6 +2675,46 @@ def _check_webview2():
         return False
 
 
+def _set_window_icon():
+    """设置 Windows 窗口图标。枚举所有顶层窗口查找并替换。"""
+    if sys.platform != 'win32':
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    icon_path = os.path.join(_get_base_dir(), "icon.ico")
+    if not os.path.exists(icon_path):
+        return
+
+    # 加载图标
+    hicon = ctypes.windll.user32.LoadImageW(
+        None, icon_path, 1, 0, 0, 0x00000010 | 0x00000020
+    )
+    if not hicon:
+        return
+
+    # 枚举顶层窗口，查找标题为 MarkdownViewer 的窗口
+    found = []
+
+    def enum_callback(hwnd, _):
+        length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+        if length == 0:
+            return True
+        buf = ctypes.create_unicode_buffer(length + 1)
+        ctypes.windll.user32.GetWindowTextW(hwnd, buf, length + 1)
+        title = buf.value
+        if title and 'MarkdownViewer' in title:
+            found.append(hwnd)
+        return True
+
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    ctypes.windll.user32.EnumWindows(WNDENUMPROC(enum_callback), 0)
+
+    for hwnd in found:
+        ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 1, hicon)
+        ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 0, hicon)
+
+
 def _find_bootstrap():
     """查找 WebView2 引导安装程序（兼容 PyInstaller 打包和源码运行）。"""
     base = _get_base_dir()
@@ -2747,9 +2799,12 @@ def main():
 
     api.set_window(window)
 
+    # 窗口加载完成后设置图标
+    def _on_window_ready():
+        _set_window_icon()
+    window.events.loaded += _on_window_ready
+
     # 处理命令行传入的文件参数
-    # 注意：不能通过 evaluate_js 传递文件内容（长文本会被截断），
-    # 改为只传路径，让 JS 端调用 pywebview.api.read_file() 获取完整内容
     if len(sys.argv) > 1:
         file_paths = []
         for filepath in sys.argv[1:]:
