@@ -374,6 +374,29 @@ html, body {{
     padding: 48px 40px 80px;
 }}
 
+/* ── Edit Mode ─────────────────────────────── */
+.edit-area {{
+    width: 100%;
+    max-width: var(--content-width);
+    margin: 0 auto;
+    padding: 48px 40px 80px;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--text);
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: none;
+    min-height: 100%;
+    tab-size: 4;
+}}
+
+.edit-area:focus {{
+    background: rgba(123, 141, 184, 0.03);
+    border-radius: 4px;
+}}
+
 /* ── Content Area (legacy, now handled by tab-panels) ── */
 
 /* ── Empty State ────────────────────────────── */
@@ -888,6 +911,8 @@ function setupDropdown() {
             if (action === 'shortcuts') {
                 const lines = [
                     'Ctrl+O    打开文件',
+                    'Ctrl+E    编辑当前文件',
+                    'Ctrl+S    保存（编辑模式）',
                     'Ctrl+W    关闭标签页',
                     'Ctrl+Tab  切换标签页',
                     'Ctrl+1~9  跳转标签页',
@@ -957,6 +982,11 @@ function closeTab(id, e) {
 }
 
 function switchTab(id) {
+    // 离开编辑中的标签页时退出编辑模式
+    if (activeTabId && activeTabId !== id) {
+        const oldTab = tabs.find(t => t.id === activeTabId);
+        if (oldTab && oldTab.isEditing) exitEditMode();
+    }
     activeTabId = id;
 
     // Update tab bar
@@ -1158,6 +1188,15 @@ function setupButtons() {
     document.getElementById('btn-refresh').addEventListener('click', () => {
         reloadActiveTab();
     });
+
+    // 编辑 / 保存按钮
+    document.getElementById('btn-edit').addEventListener('click', () => {
+        enterEditMode();
+    });
+
+    document.getElementById('btn-save').addEventListener('click', () => {
+        saveCurrentFile();
+    });
 }
 
 // ── Keyboard shortcuts ────────────────────────
@@ -1167,9 +1206,22 @@ function setupKeyboard() {
             e.preventDefault();
             document.getElementById('btn-open').click();
         }
+        if (e.ctrlKey && e.key === 'e') {
+            e.preventDefault();
+            enterEditMode();
+        }
+        if (e.ctrlKey && e.key === 's') {
+            e.preventDefault();
+            const tab = tabs.find(t => t.id === activeTabId);
+            if (tab && tab.isEditing) saveCurrentFile();
+        }
         if (e.ctrlKey && e.key === 'r') {
             e.preventDefault();
             reloadActiveTab();
+        }
+        if (e.key === 'Escape') {
+            const tab = tabs.find(t => t.id === activeTabId);
+            if (tab && tab.isEditing) exitEditMode();
         }
         if (e.ctrlKey && e.key === 'w') {
             e.preventDefault();
@@ -1285,6 +1337,91 @@ function toast(msg) {
     setTimeout(() => el.classList.remove('visible'), 2500);
 }
 
+// ── 编辑模式 ────────────────────────────────
+function enterEditMode() {
+    if (!activeTabId) return;
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (!tab) return;
+
+    // 拖入的文件没有路径，无法保存
+    if (!tab.path) {
+        toast('该文件没有保存路径（可能为拖入打开），无法编辑');
+        return;
+    }
+
+    tab.isEditing = true;
+
+    const panel = document.getElementById('panel-' + activeTabId);
+    if (!panel) return;
+
+    // 隐藏渲染视图，插入编辑区
+    const contentInner = panel.querySelector('.content-inner');
+    if (contentInner) contentInner.style.display = 'none';
+
+    let textarea = panel.querySelector('.edit-area');
+    if (!textarea) {
+        textarea = document.createElement('textarea');
+        textarea.className = 'edit-area';
+        textarea.value = tab.content;
+        panel.insertBefore(textarea, panel.firstChild);
+    } else {
+        textarea.value = tab.content;
+        textarea.style.display = '';
+    }
+
+    // 切换工具栏按钮
+    document.getElementById('btn-edit').style.display = 'none';
+    document.getElementById('btn-save').style.display = '';
+    document.getElementById('status-stats').textContent = '编辑模式';
+
+    textarea.focus();
+}
+
+function exitEditMode() {
+    if (!activeTabId) return;
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (!tab) return;
+    tab.isEditing = false;
+
+    const panel = document.getElementById('panel-' + activeTabId);
+    if (!panel) return;
+
+    const textarea = panel.querySelector('.edit-area');
+    if (textarea) textarea.style.display = 'none';
+
+    const contentInner = panel.querySelector('.content-inner');
+    if (contentInner) contentInner.style.display = '';
+
+    // 恢复工具栏
+    document.getElementById('btn-edit').style.display = '';
+    document.getElementById('btn-save').style.display = 'none';
+    updateStatusBar();
+}
+
+async function saveCurrentFile() {
+    if (!activeTabId) return;
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (!tab || !tab.isEditing) return;
+
+    const panel = document.getElementById('panel-' + activeTabId);
+    const textarea = panel ? panel.querySelector('.edit-area') : null;
+    if (!textarea) return;
+
+    const newContent = textarea.value;
+    const result = await pywebview.api.save_file(tab.path, newContent);
+
+    if (result && result.success) {
+        tab.content = newContent;
+        tab.dirty = true;
+        tab.renderedHtml = null;
+        exitEditMode();
+        renderTabContent(activeTabId);
+        toast('已保存');
+    } else {
+        toast('保存失败');
+    }
+}
+
 // ── Util ──────────────────────────────────────
 function escapeHtml(str) {
     const div = document.createElement('div');
@@ -1345,6 +1482,8 @@ def _build_html() -> str:
         <header id="toolbar">
             <button class="btn" id="btn-open" title="打开文件 (Ctrl+O)" aria-label="打开文件">📂</button>
             <button class="btn" id="btn-refresh" title="刷新" aria-label="刷新当前文件">🔄</button>
+            <button class="btn" id="btn-edit" title="编辑 (Ctrl+E)" aria-label="编辑当前文件">✏️</button>
+            <button class="btn" id="btn-save" title="保存 (Ctrl+S)" aria-label="保存文件" style="display:none;">💾</button>
             <span class="spacer"></span>
             <span class="file-name" id="file-name"></span>
             <div class="toolbar-dropdown">
@@ -1461,6 +1600,15 @@ class MarkdownAPI:
             }
         except Exception:
             return None
+
+    def save_file(self, path, content):
+        """保存文件内容。"""
+        try:
+            p = Path(path)
+            p.write_text(content, encoding="utf-8")
+            return {"success": True}
+        except Exception:
+            return {"success": False}
 
     def convert_markdown(self, text):
         """Convert markdown to HTML (server-side fallback)."""
