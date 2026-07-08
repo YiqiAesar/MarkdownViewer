@@ -449,12 +449,67 @@ html, body {{
     padding: 48px 40px 80px;
 }}
 
+/* ── Context Menu ──────────────────────────── */
+.context-menu {{
+    position: fixed;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+    min-width: 140px;
+    z-index: 500;
+    display: none;
+    overflow: hidden;
+    padding: 4px 0;
+}}
+
+.context-menu.visible {{
+    display: block;
+}}
+
+.ctx-item {{
+    padding: 8px 16px;
+    font-size: 13px;
+    color: var(--secondary);
+    cursor: pointer;
+    transition: background 0.1s ease;
+}}
+
+.ctx-item:hover {{
+    background: var(--card);
+    color: var(--text);
+}}
+
+.ctx-sep {{
+    height: 1px;
+    background: var(--border);
+    margin: 4px 0;
+}}
+
 /* ── Edit Mode ─────────────────────────────── */
+.lineno-layer {{
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 48px;
+    bottom: 0;
+    overflow: hidden;
+    pointer-events: none;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--muted);
+    text-align: right;
+    padding: 48px 8px 80px 0;
+    white-space: pre;
+    border-right: 1px solid var(--border);
+    user-select: none;
+}}
 .edit-area {{
     width: 100%;
     max-width: var(--content-width);
     margin: 0 auto;
-    padding: 48px 40px 80px;
+    padding: 48px 40px 80px 60px;
     font-family: var(--font-mono);
     font-size: 15px;
     line-height: 1.75;
@@ -1040,6 +1095,116 @@ html, body {{
 """
 
 JS = r"""
+// ── 最近文件 ────────────────────────────────
+const MAX_RECENT = 5;
+
+function getRecentFiles() {
+    try { return JSON.parse(localStorage.getItem('mdv_recent') || '[]'); } catch(e) { return []; }
+}
+
+function addRecentFile(path, filename) {
+    if (!path) return;
+    let list = getRecentFiles().filter(f => f.path !== path);
+    list.unshift({path, filename});
+    if (list.length > MAX_RECENT) list = list.slice(0, MAX_RECENT);
+    localStorage.setItem('mdv_recent', JSON.stringify(list));
+    updateRecentMenu();
+}
+
+function updateRecentMenu() {
+    const list = getRecentFiles();
+    const dropdown = document.getElementById('dropdown-menu');
+    dropdown.querySelectorAll('.recent-item').forEach(el => el.remove());
+    if (list.length === 0) return;
+    const aboutItem = dropdown.querySelector('[data-action="about"]');
+    if (!aboutItem) return;
+    const sep = document.createElement('div');
+    sep.className = 'recent-item';
+    sep.style.cssText = 'height:1px;background:var(--border);margin:4px 0;';
+    dropdown.insertBefore(sep, aboutItem);
+    list.forEach(f => {
+        const item = document.createElement('div');
+        item.className = 'dropdown-item recent-item';
+        item.textContent = f.filename;
+        item.title = f.path;
+        item.addEventListener('click', async () => {
+            document.getElementById('dropdown-menu').classList.remove('visible');
+            try {
+                const data = await pywebview.api.read_file(f.path);
+                if (data && data.content) openFileInTab(data.content, data.path, data.filename);
+            } catch(e) { toast('无法打开'); }
+        });
+        dropdown.insertBefore(item, aboutItem);
+    });
+}
+
+// ── Tab 右键菜单 ─────────────────────────────
+function setupTabContextMenu() {
+    const menu = document.getElementById('tab-menu');
+    const tabBar = document.getElementById('tab-bar');
+    tabBar.addEventListener('contextmenu', (e) => {
+        const tabEl = e.target.closest('.tab');
+        if (!tabEl) return;
+        e.preventDefault();
+        menu.setAttribute('data-tab-id', tabEl.id);
+        menu.style.left = e.clientX + 'px';
+        menu.style.top = e.clientY + 'px';
+        menu.classList.add('visible');
+    });
+    document.addEventListener('click', () => menu.classList.remove('visible'));
+    menu.querySelectorAll('.ctx-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const tabId = menu.getAttribute('data-tab-id');
+            const action = item.dataset.action;
+            menu.classList.remove('visible');
+            if (action === 'close') closeTab(tabId);
+            else if (action === 'close-others') {
+                tabs.filter(t => t.id !== tabId).forEach(t => closeTab(t.id));
+            }
+            else if (action === 'close-all') {
+                [...tabs].forEach(t => closeTab(t.id));
+            }
+            else if (action === 'copy-path') {
+                const tab = tabs.find(t => t.id === tabId);
+                if (tab && tab.path) {
+                    navigator.clipboard.writeText(tab.path).then(() => toast('路径已复制'));
+                }
+            }
+        });
+    });
+}
+
+// ── 编辑行号 ────────────────────────────────
+function updateLineNumbers(panel, textarea) {
+    const lines = textarea.value.split('\n').length;
+    let nums = '';
+    for (let i = 1; i <= lines; i++) nums += i + '\n';
+    let layer = panel.querySelector('.lineno-layer');
+    if (!layer) {
+        layer = document.createElement('div');
+        layer.className = 'lineno-layer';
+        panel.appendChild(layer);
+    }
+    layer.textContent = nums;
+    const syncScroll = () => { layer.scrollTop = textarea.scrollTop; };
+    textarea.removeEventListener('scroll', syncScroll);
+    textarea.addEventListener('scroll', syncScroll);
+}
+
+// ── 自动保存草稿 ─────────────────────────────
+function autoSaveDraft(tab, content) {
+    if (!tab || !tab.path) return;
+    localStorage.setItem('mdv_draft_' + tab.path, content);
+}
+
+function loadDraft(path) {
+    try { return localStorage.getItem('mdv_draft_' + path) || null; } catch(e) { return null; }
+}
+
+function clearDraft(path) {
+    localStorage.removeItem('mdv_draft_' + path);
+}
+
 // ── Tab State ─────────────────────────────────
 let tabs = [];           // {id, path, filename, content, dirty, renderedHtml}
 let activeTabId = null;
@@ -1056,6 +1221,8 @@ document.addEventListener('DOMContentLoaded', () => {
     setupExport();
     setupProgressBar();
     setupSearch();
+    setupTabContextMenu();
+    updateRecentMenu();
 });
 
 // ── Sidebar Tabs (文件 / 大纲) ────────────────
@@ -1446,13 +1613,22 @@ function updateUI() {
 }
 
 function openFileInTab(content, path, filename) {
-    // Check if file is already open
     const existing = tabs.find(t => t.path === path && path);
     if (existing) {
         switchTab(existing.id);
         return;
     }
+    // 检查草稿
+    if (path) {
+        const draft = loadDraft(path);
+        if (draft && draft !== content) {
+            if (confirm('检测到未保存的编辑草稿，是否恢复？')) {
+                content = draft;
+            }
+        }
+    }
     createTab(filename, path, content);
+    if (path) addRecentFile(path, filename);
 }
 
 // 由 Python CLI 调用：通过 API 逐个读取文件，避免 evaluate_js 传大内容被截断
@@ -1919,7 +2095,6 @@ function enterEditMode() {
         textarea.value = tab.content;
         textarea.style.fontSize = (16 * contentScale) + 'px';
         panel.insertBefore(textarea, panel.firstChild);
-        textarea.addEventListener('input', () => { editDirty = true; });
     } else {
         textarea.value = tab.content;
         textarea.style.display = '';
@@ -1929,6 +2104,51 @@ function enterEditMode() {
     document.getElementById('btn-save').style.display = '';
     document.getElementById('status-stats').textContent = '编辑模式';
     textarea.focus();
+
+    // 行号
+    updateLineNumbers(panel, textarea);
+    textarea.addEventListener('input', () => {
+        updateLineNumbers(panel, textarea);
+        editDirty = true;
+        // 自动保存草稿（2秒防抖）
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = setTimeout(() => autoSaveDraft(tab, textarea.value), 2000);
+    });
+}
+
+function exitEditMode(force) {
+    if (!activeTabId) return;
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (!tab) return;
+
+    if (!force && editDirty && tab.isEditing) {
+        if (confirm('内容已修改，是否保存？')) {
+            saveCurrentFile();
+            return;
+        }
+    }
+
+    tab.isEditing = false;
+    editDirty = false;
+    clearTimeout(autoSaveTimer);
+
+    const panel = document.getElementById('panel-' + activeTabId);
+    if (!panel) return;
+
+    const textarea = panel.querySelector('.edit-area');
+    if (textarea) textarea.style.display = 'none';
+
+    // 清除行号层
+    const linenoLayer = panel.querySelector('.lineno-layer');
+    if (linenoLayer) linenoLayer.remove();
+
+    const contentInner = panel.querySelector('.content-inner');
+    if (contentInner) contentInner.style.display = '';
+
+    document.getElementById('btn-edit').style.display = '';
+    document.getElementById('btn-save').style.display = 'none';
+    updateStatusBar();
+    updateEditButton();
 }
 
 function exitEditMode(force) {
@@ -1979,6 +2199,8 @@ async function saveCurrentFile() {
         tab.dirty = true;
         tab.renderedHtml = null;
         editDirty = false;
+        clearDraft(tab.path);
+        clearTimeout(autoSaveTimer);
         exitEditMode(true);
         renderTabContent(activeTabId);
         toast('已保存');
@@ -2233,6 +2455,15 @@ def _build_html() -> str:
 <!-- Drop overlay -->
 <div class="drop-overlay" id="drop-overlay">
     <span class="drop-text">释放以打开 Markdown 文件</span>
+</div>
+
+<!-- Tab Context Menu -->
+<div class="context-menu" id="tab-menu">
+    <div class="ctx-item" data-action="close">关闭</div>
+    <div class="ctx-item" data-action="close-others">关闭其他</div>
+    <div class="ctx-item" data-action="close-all">关闭所有</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-action="copy-path">复制文件路径</div>
 </div>
 
 <!-- Toast -->
