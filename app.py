@@ -348,6 +348,26 @@ html, body {{
     vertical-align: middle;
 }}
 
+/* ── Reading Progress ──────────────────────── */
+#progress-bar {{
+    height: 3px;
+    background: var(--border);
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}}
+
+#progress-bar.active {{
+    opacity: 1;
+}}
+
+#progress-fill {{
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width 0.1s linear;
+}}
+
 /* ── Tab Content ────────────────────────────── */
 #panels-container {{
     display: none;
@@ -538,6 +558,15 @@ html, body {{
     margin: 1em 0;
     overflow-x: auto;
     line-height: 1.55;
+    position: relative;
+}}
+
+.content-inner pre:hover .code-lang {{
+    opacity: 0;
+}}
+
+.content-inner pre:hover .code-copy {{
+    opacity: 1;
 }}
 
 .content-inner pre code {{
@@ -546,6 +575,46 @@ html, body {{
     font-size: 0.85em;
     color: var(--text);
     border-radius: 0;
+}}
+
+/* ── 代码块标签与复制 ─────────────────────── */
+.code-lang {{
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--font-sans);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}}
+
+.code-copy {{
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-family: var(--font-sans);
+    color: var(--secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}}
+
+.code-copy:hover {{
+    color: var(--text);
+    border-color: var(--accent);
+}}
+
+.code-copy.copied {{
+    color: var(--green);
+    border-color: var(--green);
 }}
 
 /* ── 代码高亮（亮色主题）─────────────────────── */
@@ -837,6 +906,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupTabBarClick();
     setupSidebarTabs();
     setupDropdown();
+    setupProgressBar();
 });
 
 // ── Sidebar Tabs (文件 / 大纲) ────────────────
@@ -860,6 +930,8 @@ function setupSidebarTabs() {
 }
 
 // ── TOC 生成 ─────────────────────────────────
+let tocHeadings = [];
+
 function buildTOC() {
     const tocList = document.getElementById('toc-list');
     tocList.innerHTML = '';
@@ -871,22 +943,51 @@ function buildTOC() {
     const headings = panel.querySelectorAll('h1, h2, h3');
     if (headings.length === 0) {
         tocList.innerHTML = '<div style="padding:16px;color:var(--muted);font-size:13px;">无标题</div>';
+        tocHeadings = [];
         return;
     }
 
+    tocHeadings = [];
+
     headings.forEach((h, i) => {
-        // 确保标题有 id
-        if (!h.id) h.id = 'heading-' + i;
+        if (!h.id) h.id = 'toc-h-' + i;
+
         const item = document.createElement('button');
         item.className = 'toc-item toc-' + h.tagName.toLowerCase();
+        item.setAttribute('data-heading', h.id);
         item.textContent = h.textContent;
         item.addEventListener('click', () => {
             h.scrollIntoView({behavior: 'smooth', block: 'start'});
-            // 高亮当前 TOC 项
-            tocList.querySelectorAll('.toc-item').forEach(el => el.classList.remove('active'));
-            item.classList.add('active');
         });
         tocList.appendChild(item);
+        tocHeadings.push({heading: h, item: item});
+    });
+
+    updateTocHighlight(panel);
+}
+
+// 根据当前滚动位置高亮大纲对应项
+function updateTocHighlight(panel) {
+    if (tocHeadings.length === 0) return;
+
+    const scrollTop = panel.scrollTop;
+    const panelHeight = panel.clientHeight;
+    const triggerLine = scrollTop + panelHeight * 0.25; // 离顶部 25% 为触发线
+
+    let activeItem = null;
+    for (let i = tocHeadings.length - 1; i >= 0; i--) {
+        const rect = tocHeadings[i].heading.getBoundingClientRect();
+        const panelRect = panel.getBoundingClientRect();
+        const hPos = rect.top - panelRect.top + scrollTop;
+        if (hPos <= triggerLine) {
+            activeItem = tocHeadings[i].item;
+            break;
+        }
+    }
+    if (!activeItem && tocHeadings.length > 0) activeItem = tocHeadings[0].item;
+
+    tocHeadings.forEach(t => {
+        t.item.classList.toggle('active', t.item === activeItem);
     });
 }
 
@@ -1076,9 +1177,10 @@ function applyRenderedHtml(id, html) {
 
     panel.innerHTML = '<div class="content-inner">' + html + '</div>';
 
-    // 高亮代码块
+    // 高亮代码块 + 语言标签 + 复制按钮
     panel.querySelectorAll('pre code').forEach((block) => {
         hljs.highlightElement(block);
+        enhanceCodeBlock(block);
     });
 
     // 外链在新窗口打开
@@ -1337,6 +1439,35 @@ function toast(msg) {
     setTimeout(() => el.classList.remove('visible'), 2500);
 }
 
+// ── 阅读进度条 ──────────────────────────────
+function setupProgressBar() {
+    const bar = document.getElementById('progress-bar');
+    const fill = document.getElementById('progress-fill');
+    const panelsContainer = document.getElementById('panels-container');
+
+    if (!bar || !fill || !panelsContainer) return;
+
+    panelsContainer.addEventListener('scroll', (e) => {
+        const panel = e.target;
+        if (!panel || !panel.classList.contains('tab-panel')) return;
+
+        const scrollTop = panel.scrollTop;
+        const scrollHeight = panel.scrollHeight - panel.clientHeight;
+
+        // 进度条
+        if (scrollHeight <= 0) {
+            bar.classList.remove('active');
+        } else {
+            const pct = Math.min(100, Math.round((scrollTop / scrollHeight) * 100));
+            fill.style.width = pct + '%';
+            bar.classList.toggle('active', scrollTop > 20);
+        }
+
+        // 大纲自动高亮
+        if (tocHeadings.length > 0) updateTocHighlight(panel);
+    }, true);
+}
+
 // ── 编辑模式 ────────────────────────────────
 function enterEditMode() {
     if (!activeTabId) return;
@@ -1422,6 +1553,63 @@ async function saveCurrentFile() {
     }
 }
 
+// ── 代码块增强（语言标签 + 复制）─────────────
+function enhanceCodeBlock(block) {
+    const pre = block.parentElement;
+    if (!pre || pre.tagName !== 'PRE') return;
+
+    // 提取语言名
+    let lang = '';
+    const classes = block.className.split(' ');
+    for (const cls of classes) {
+        if (cls.startsWith('language-')) {
+            lang = cls.replace('language-', '');
+            break;
+        }
+    }
+
+    // 添加语言标签
+    if (lang) {
+        const label = document.createElement('span');
+        label.className = 'code-lang';
+        label.textContent = lang;
+        pre.appendChild(label);
+    }
+
+    // 添加复制按钮
+    const btn = document.createElement('button');
+    btn.className = 'code-copy';
+    btn.textContent = '复制';
+    btn.addEventListener('click', () => {
+        const code = block.textContent || '';
+        navigator.clipboard.writeText(code).then(() => {
+            btn.textContent = '已复制';
+            btn.classList.add('copied');
+            setTimeout(() => {
+                btn.textContent = '复制';
+                btn.classList.remove('copied');
+            }, 2000);
+        }).catch(() => {
+            // fallback
+            const ta = document.createElement('textarea');
+            ta.value = code;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            btn.textContent = '已复制';
+            btn.classList.add('copied');
+            setTimeout(() => {
+                btn.textContent = '复制';
+                btn.classList.remove('copied');
+            }, 2000);
+        });
+    });
+    pre.appendChild(btn);
+}
+
 // ── Util ──────────────────────────────────────
 function escapeHtml(str) {
     const div = document.createElement('div');
@@ -1497,6 +1685,9 @@ def _build_html() -> str:
 
         <!-- Tab Bar -->
         <nav id="tab-bar"></nav>
+
+        <!-- Progress Bar -->
+        <div id="progress-bar"><div id="progress-fill"></div></div>
 
         <!-- Empty State -->
         <div id="empty-state">
