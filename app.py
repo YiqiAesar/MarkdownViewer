@@ -37,6 +37,33 @@ THEME = {
     "scrollbar":      "#c5c1bc",
 }
 
+DARK_THEME = {
+    "bg":             "#1a1b26",
+    "surface":        "#1f2030",
+    "card":           "#26273d",
+    "input":          "#161720",
+    "border":         "#323350",
+    "text":           "#c9d1e0",
+    "secondary":      "#8b8fa8",
+    "muted":          "#5b5d78",
+    "accent":         "#7b8db8",
+    "accent2":        "#9aacd0",
+    "green":          "#7bc49a",
+    "orange":         "#d4a373",
+    "red":            "#e08090",
+    "purple":         "#b4a0d8",
+    "yellow":         "#d4b873",
+    "heading":        "#e0e4f0",
+    "code_bg":        "#1e1f30",
+    "inline_code":    "#2a2b40",
+    "blockquote_bg":  "#1f2030",
+    "blockquote_bdr": "#7b8db8",
+    "table_bdr":      "#323350",
+    "table_stripe":   "#1f2030",
+    "link":           "#9aacd0",
+    "scrollbar":      "#3a3c55",
+}
+
 CSS = f"""
 :root {{
     --bg: {THEME['bg']};
@@ -67,6 +94,34 @@ CSS = f"""
     --font-mono: "Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas", monospace;
     --content-width: 760px;
     --line-height: 1.75;
+    --content-scale: 1;
+}}
+
+html.dark {{
+    --bg: {DARK_THEME['bg']};
+    --surface: {DARK_THEME['surface']};
+    --card: {DARK_THEME['card']};
+    --input: {DARK_THEME['input']};
+    --border: {DARK_THEME['border']};
+    --text: {DARK_THEME['text']};
+    --secondary: {DARK_THEME['secondary']};
+    --muted: {DARK_THEME['muted']};
+    --accent: {DARK_THEME['accent']};
+    --accent2: {DARK_THEME['accent2']};
+    --green: {DARK_THEME['green']};
+    --orange: {DARK_THEME['orange']};
+    --red: {DARK_THEME['red']};
+    --purple: {DARK_THEME['purple']};
+    --yellow: {DARK_THEME['yellow']};
+    --heading: {DARK_THEME['heading']};
+    --code-bg: {DARK_THEME['code_bg']};
+    --inline-code: {DARK_THEME['inline_code']};
+    --blockquote-bg: {DARK_THEME['blockquote_bg']};
+    --blockquote-bdr: {DARK_THEME['blockquote_bdr']};
+    --table-bdr: {DARK_THEME['table_bdr']};
+    --table-stripe: {DARK_THEME['table_stripe']};
+    --link: {DARK_THEME['link']};
+    --scrollbar: {DARK_THEME['scrollbar']};
 }}
 
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
@@ -1062,6 +1117,17 @@ function createTab(filename, path, content) {
 
 function closeTab(id, e) {
     if (e) e.stopPropagation();
+
+    // 若正在编辑且有修改，提示保存
+    const closingTab = tabs.find(t => t.id === id);
+    if (closingTab && closingTab.isEditing && editDirty) {
+        if (confirm('内容已修改，是否保存后再关闭？')) {
+            saveCurrentFile();
+        } else {
+            exitEditMode(true); // 强制退出，丢弃修改
+        }
+    }
+
     const idx = tabs.findIndex(t => t.id === id);
     if (idx === -1) return;
 
@@ -1113,6 +1179,8 @@ function switchTab(id) {
     if (tocPanel.style.display !== 'none') {
         buildTOC();
     }
+
+    updateEditButton();
 }
 
 function renderTabBar() {
@@ -1210,10 +1278,11 @@ function updateUI() {
         document.getElementById('status-stats').textContent = '';
     } else {
         empty.style.display = 'none';
-        panels.style.display = 'flex';  // flex 布局，让 tab-panel 填充剩余空间
+        panels.style.display = 'flex';
         const active = tabs.find(t => t.id === activeTabId);
         if (active) fileName.textContent = active.filename;
     }
+    updateEditButton();
 }
 
 function openFileInTab(content, path, filename) {
@@ -1299,11 +1368,36 @@ function setupButtons() {
     document.getElementById('btn-save').addEventListener('click', () => {
         saveCurrentFile();
     });
+
+    // 主题切换
+    document.getElementById('btn-theme').addEventListener('click', () => {
+        const html = document.documentElement;
+        const isDark = html.classList.toggle('dark');
+        document.getElementById('btn-theme').textContent = isDark ? '☀' : '🌙';
+    });
 }
 
 // ── Keyboard shortcuts ────────────────────────
+let contentScale = 1;
+
 function setupKeyboard() {
     document.addEventListener('keydown', (e) => {
+        // 字体缩放 Ctrl+ / Ctrl- / Ctrl+0
+        if (e.ctrlKey && (e.key === '=' || e.key === '+')) {
+            e.preventDefault();
+            contentScale = Math.min(2.5, contentScale + 0.1);
+            applyContentScale();
+        }
+        if (e.ctrlKey && e.key === '-') {
+            e.preventDefault();
+            contentScale = Math.max(0.6, contentScale - 0.1);
+            applyContentScale();
+        }
+        if (e.ctrlKey && e.key === '0') {
+            e.preventDefault();
+            contentScale = 1;
+            applyContentScale();
+        }
         if (e.ctrlKey && e.key === 'o') {
             e.preventDefault();
             document.getElementById('btn-open').click();
@@ -1323,7 +1417,7 @@ function setupKeyboard() {
         }
         if (e.key === 'Escape') {
             const tab = tabs.find(t => t.id === activeTabId);
-            if (tab && tab.isEditing) exitEditMode();
+            if (tab && tab.isEditing) exitEditMode(false);
         }
         if (e.ctrlKey && e.key === 'w') {
             e.preventDefault();
@@ -1468,24 +1562,33 @@ function setupProgressBar() {
     }, true);
 }
 
+// ── 字体缩放 ────────────────────────────────
+function applyContentScale() {
+    document.documentElement.style.setProperty('--content-scale', contentScale);
+    document.querySelectorAll('.content-inner, .edit-area').forEach(el => {
+        el.style.fontSize = (16 * contentScale) + 'px';
+    });
+}
+
 // ── 编辑模式 ────────────────────────────────
+let editDirty = false; // 编辑区内容是否已修改
+
 function enterEditMode() {
     if (!activeTabId) return;
     const tab = tabs.find(t => t.id === activeTabId);
     if (!tab) return;
 
-    // 拖入的文件没有路径，无法保存
     if (!tab.path) {
         toast('该文件没有保存路径（可能为拖入打开），无法编辑');
         return;
     }
 
     tab.isEditing = true;
+    editDirty = false;
 
     const panel = document.getElementById('panel-' + activeTabId);
     if (!panel) return;
 
-    // 隐藏渲染视图，插入编辑区
     const contentInner = panel.querySelector('.content-inner');
     if (contentInner) contentInner.style.display = 'none';
 
@@ -1494,25 +1597,35 @@ function enterEditMode() {
         textarea = document.createElement('textarea');
         textarea.className = 'edit-area';
         textarea.value = tab.content;
+        textarea.style.fontSize = (16 * contentScale) + 'px';
         panel.insertBefore(textarea, panel.firstChild);
+        textarea.addEventListener('input', () => { editDirty = true; });
     } else {
         textarea.value = tab.content;
         textarea.style.display = '';
     }
 
-    // 切换工具栏按钮
     document.getElementById('btn-edit').style.display = 'none';
     document.getElementById('btn-save').style.display = '';
     document.getElementById('status-stats').textContent = '编辑模式';
-
     textarea.focus();
 }
 
-function exitEditMode() {
+function exitEditMode(force) {
     if (!activeTabId) return;
     const tab = tabs.find(t => t.id === activeTabId);
     if (!tab) return;
+
+    // 未保存提示
+    if (!force && editDirty && tab.isEditing) {
+        if (confirm('内容已修改，是否保存？')) {
+            saveCurrentFile();
+            return;
+        }
+    }
+
     tab.isEditing = false;
+    editDirty = false;
 
     const panel = document.getElementById('panel-' + activeTabId);
     if (!panel) return;
@@ -1523,10 +1636,10 @@ function exitEditMode() {
     const contentInner = panel.querySelector('.content-inner');
     if (contentInner) contentInner.style.display = '';
 
-    // 恢复工具栏
     document.getElementById('btn-edit').style.display = '';
     document.getElementById('btn-save').style.display = 'none';
     updateStatusBar();
+    updateEditButton();
 }
 
 async function saveCurrentFile() {
@@ -1545,12 +1658,21 @@ async function saveCurrentFile() {
         tab.content = newContent;
         tab.dirty = true;
         tab.renderedHtml = null;
-        exitEditMode();
+        editDirty = false;
+        exitEditMode(true);
         renderTabContent(activeTabId);
         toast('已保存');
     } else {
         toast('保存失败');
     }
+}
+
+// 根据当前标签页是否有路径显示/隐藏编辑按钮
+function updateEditButton() {
+    const tab = tabs.find(t => t.id === activeTabId);
+    const btn = document.getElementById('btn-edit');
+    if (!btn) return;
+    btn.style.display = (tab && tab.path) ? '' : 'none';
 }
 
 // ── 代码块增强（语言标签 + 复制）─────────────
@@ -1672,6 +1794,7 @@ def _build_html() -> str:
             <button class="btn" id="btn-refresh" title="刷新" aria-label="刷新当前文件">🔄</button>
             <button class="btn" id="btn-edit" title="编辑 (Ctrl+E)" aria-label="编辑当前文件">✏️</button>
             <button class="btn" id="btn-save" title="保存 (Ctrl+S)" aria-label="保存文件" style="display:none;">💾</button>
+            <button class="btn" id="btn-theme" title="切换亮色/暗色主题" aria-label="切换主题">🌙</button>
             <span class="spacer"></span>
             <span class="file-name" id="file-name"></span>
             <div class="toolbar-dropdown">
