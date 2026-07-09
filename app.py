@@ -566,8 +566,13 @@ html, body {{
     color: var(--muted);
 }}
 
-#empty-state .empty-btn {{
+#empty-state .empty-actions {{
+    display: flex;
+    gap: 12px;
     margin-top: 16px;
+}}
+
+#empty-state .empty-btn {{
     padding: 10px 28px;
     background: var(--accent);
     color: var(--bg);
@@ -588,6 +593,17 @@ html, body {{
 #empty-state .empty-btn:focus-visible {{
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+}}
+
+#empty-state .empty-btn-secondary {{
+    background: var(--card);
+    color: var(--text);
+}}
+
+#empty-state .empty-btn-secondary:hover {{
+    background: var(--border);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }}
 
 /* ── Markdown Typography ────────────────────── */
@@ -1425,6 +1441,7 @@ function setupDropdown() {
             if (action === 'shortcuts') {
                 const lines = [
                     'Ctrl+O    打开文件',
+                    'Ctrl+N    新建文件',
                     'Ctrl+F    页内搜索',
                     'Ctrl+E    编辑当前文件',
                     'Ctrl+S    保存（编辑模式）',
@@ -1702,11 +1719,35 @@ function reloadActiveTab() {
     });
 }
 
+// ── 新建文件 ────────────────────────────────
+async function newFile() {
+    try {
+        const result = await pywebview.api.new_file();
+        if (!result || !result.success) {
+            // 用户取消了对话框（result.cancelled === true），静默返回
+            return;
+        }
+        // 成功创建文件：在标签页中打开并直接进入编辑模式
+        createTab(result.filename, result.path, '# 未命名\n\n');
+        // createTab 内部已调用 switchTab，此时 activeTabId 指向新标签
+        // 由于 tab.path 已存在，enterEditMode 的路径检查会通过
+        setTimeout(() => enterEditMode(), 100);
+        toast('新建文件: ' + result.filename);
+    } catch (e) {
+        toast('新建文件失败: ' + e);
+    }
+}
+
 // ── Buttons ───────────────────────────────────
 function setupButtons() {
     // 空状态"打开文件"按钮 → 触发相同打开逻辑
     document.getElementById('empty-open-btn').addEventListener('click', () => {
         document.getElementById('btn-open').click();
+    });
+
+    // 空状态"新建文件"按钮
+    document.getElementById('empty-new-btn').addEventListener('click', () => {
+        newFile();
     });
 
     document.getElementById('btn-open').addEventListener('click', async () => {
@@ -1723,6 +1764,11 @@ function setupButtons() {
                 }
             }
         } catch(e) { toast('打开文件失败: ' + e); }
+    });
+
+    // 新建文件按钮
+    document.getElementById('btn-new').addEventListener('click', () => {
+        newFile();
     });
 
     document.getElementById('btn-files').addEventListener('click', async () => {
@@ -1777,6 +1823,10 @@ function setupKeyboard() {
         if (e.ctrlKey && e.key === 'o') {
             e.preventDefault();
             document.getElementById('btn-open').click();
+        }
+        if (e.ctrlKey && e.key === 'n') {
+            e.preventDefault();
+            newFile();
         }
         if (e.ctrlKey && e.key === 'e') {
             e.preventDefault();
@@ -2452,6 +2502,7 @@ def _build_html() -> str:
             <button class="btn" id="btn-open" title="打开文件 (Ctrl+O)" aria-label="打开文件">📂</button>
             <button class="btn" id="btn-edit" title="编辑 (Ctrl+E)" aria-label="编辑当前文件">✏️</button>
             <button class="btn" id="btn-save" title="保存 (Ctrl+S)" aria-label="保存文件" style="display:none;">💾</button>
+            <button class="btn" id="btn-new" title="新建 Markdown 文件 (Ctrl+N)" aria-label="新建文件">📄</button>
             <button class="btn" id="btn-theme" title="切换亮色/暗色主题" aria-label="切换主题">🌙</button>
             <div class="toolbar-dropdown">
                 <button class="btn" id="btn-export" title="导出文件" aria-label="导出">📤</button>
@@ -2490,8 +2541,11 @@ def _build_html() -> str:
         <div id="empty-state">
             <div class="empty-icon">📝</div>
             <div class="empty-title">MarkdownViewer</div>
-            <div class="empty-hint">拖入 .md 文件 或 Ctrl+O 打开</div>
-            <button class="empty-btn" id="empty-open-btn">打开文件</button>
+            <div class="empty-hint">拖入 .md 文件，Ctrl+O 打开 / Ctrl+N 新建</div>
+            <div class="empty-actions">
+                <button class="empty-btn" id="empty-open-btn">打开文件</button>
+                <button class="empty-btn empty-btn-secondary" id="empty-new-btn">新建文件</button>
+            </div>
         </div>
 
         <!-- Tab Panels Container -->
@@ -2638,6 +2692,34 @@ class MarkdownAPI:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(content)
             return {"success": True, "path": path}
+        except Exception:
+            return {"success": False}
+
+    def new_file(self):
+        """弹出保存对话框，创建空的 .md 文件。"""
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        if sys.platform == 'win32':
+            root.attributes('-topmost', True)
+
+        path = filedialog.asksaveasfilename(
+            title="新建 Markdown 文件",
+            initialfile="未命名.md",
+            defaultextension=".md",
+            filetypes=[("Markdown", "*.md"), ("所有文件", "*.*")]
+        )
+        root.destroy()
+
+        if not path:
+            return {"success": False, "cancelled": True}
+
+        try:
+            p = Path(path)
+            p.write_text("# 未命名\n\n", encoding="utf-8")  # 写入初始模板
+            return {"success": True, "path": str(p.absolute()), "filename": p.name}
         except Exception:
             return {"success": False}
 
